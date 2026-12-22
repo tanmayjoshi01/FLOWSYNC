@@ -279,3 +279,25 @@ Admins cannot assign, modify or demote the Owner. All authorization checks must 
 - Revoked or expired refresh sessions return `401` and require login.
 
 A current access-token expiration triggers refresh. Backend restarts do not invalidate refresh sessions because session state remains in MongoDB.
+
+## P01-M2 — Authentication and Workspace Implementation
+
+**Status:** Implemented; awaiting three-member review and approval
+
+**Decision record:** P01 uses the approved Bearer authentication contract and applies the explicit P01 24-hour JWT lifetime requirement. P00 refresh-cookie behavior is not implemented in P01.
+
+Implemented backend scope:
+
+- Express server and `/api/v1/health`
+- MongoDB Mongoose connection
+- User registration and login
+- bcrypt password hashing
+- 24-hour JWT access tokens
+- Authentication middleware and current-user endpoint
+- Stateless logout with client-side token discard
+- Workspace creation, listing, retrieval and Owner-only editing
+- Workspace membership with `owner`, `admin`, `member` and `viewer` role storage
+- Workspace isolation and unauthorized access rejection
+- Centralized success and error response handling
+
+Password hashes are excluded from every API response. Actual integration evidence: 8 tests passed and 0 failed against an isolated local MongoDB instance. MongoDB Atlas connectivity remains dependent on a separately configured `MONGODB_URI`.
