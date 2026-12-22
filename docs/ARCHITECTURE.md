@@ -58,6 +58,20 @@ MongoDB Atlas stores workspace, project, task, subtask and supporting collaborat
 
 Development and production database names and credentials must be separated. Database credentials must remain in environment variables and must never be committed.
 
+## Authentication and Sessions
+
+FLOWSYNC uses short-lived JWT access tokens and MongoDB-backed refresh sessions.
+
+- Access JWT lifetime: 15 minutes.
+- Refresh JWT lifetime: 7 days.
+- Access and refresh cookies are `HttpOnly`.
+- Cookies use `Secure=true` in production.
+- Production cross-origin cookies use `SameSite=None` for Vercel-to-Render requests.
+- Refresh tokens are rotated and stored in MongoDB only as hashes.
+- Logout revokes the refresh session and clears access and refresh cookies.
+- CSRF protection is required for cookie-authenticated mutation and refresh requests.
+- Expired access tokens may be refreshed; expired or revoked refresh sessions require login.
+
 ## Cross-Cutting Rules
 
 - Shared contracts require team review.
