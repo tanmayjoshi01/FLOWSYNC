@@ -1,16 +1,22 @@
 import type {
   ApiFailure,
   LoginInput,
+  Project,
+  ProjectFilters,
+  ProjectInput,
+  ProjectUpdateInput,
   PublicUser,
   RegisterInput,
   Workspace,
   WorkspaceCreateResult,
   WorkspaceDetailResult,
   WorkspaceInput,
+  WorkspaceMember,
   WorkspaceRole,
 } from "./contracts";
 
 const apiBaseUrl = (import.meta.env.VITE_API_URL || "http://localhost:5001/api/v1").replace(/\/+$/, "");
+const requestTimeoutMs = 15_000;
 
 let accessToken: string | null = null;
 
@@ -54,18 +60,20 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
 
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), requestTimeoutMs);
   let response: Response;
-  try {
-    response = await fetch(`${apiBaseUrl}${path}`, { ...options, headers });
-  } catch {
-    throw new ApiError("Unable to reach the FlowSync API. Check that the backend is running and try again.", 0, "NETWORK_ERROR");
-  }
-
   let responseText: string;
   try {
+    response = await fetch(`${apiBaseUrl}${path}`, { ...options, headers, signal: controller.signal });
     responseText = await response.text();
   } catch {
-    throw new ApiError("The connection to the FlowSync API was interrupted. Please try again.", 0, "NETWORK_ERROR");
+    if (controller.signal.aborted) {
+      throw new ApiError("The FlowSync API did not respond in time. Please try again.", 0, "REQUEST_TIMEOUT");
+    }
+    throw new ApiError("Unable to reach the FlowSync API. Check that the backend is running and try again.", 0, "NETWORK_ERROR");
+  } finally {
+    window.clearTimeout(timeoutId);
   }
   let payload: unknown;
   if (responseText) {
@@ -139,6 +147,74 @@ export const workspaceApi = {
       method: "PATCH",
       body: jsonBody(input),
     });
+  },
+};
+
+export const teamApi = {
+  list(workspaceId: string) {
+    return request<{ members: WorkspaceMember[] }>(`/workspaces/${encodeURIComponent(workspaceId)}/members`);
+  },
+  add(workspaceId: string, email: string, role: Exclude<WorkspaceRole, "owner">) {
+    return request<{ member: WorkspaceMember }>(`/workspaces/${encodeURIComponent(workspaceId)}/members`, {
+      method: "POST",
+      body: jsonBody({ email, role }),
+    });
+  },
+  updateRole(workspaceId: string, memberId: string, role: Exclude<WorkspaceRole, "owner">) {
+    return request<{ member: WorkspaceMember }>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(memberId)}`,
+      { method: "PATCH", body: jsonBody({ role }) },
+    );
+  },
+  remove(workspaceId: string, memberId: string) {
+    return request<null>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(memberId)}`,
+      { method: "DELETE" },
+    );
+  },
+};
+
+export const projectApi = {
+  list(workspaceId: string, filters: ProjectFilters) {
+    const query = new URLSearchParams();
+    const search = filters.search?.trim();
+    if (search) query.set("search", search);
+    if (filters.status) query.set("status", filters.status);
+    if (filters.priority) query.set("priority", filters.priority);
+    query.set("archived", filters.archived);
+    const suffix = query.size ? `?${query.toString()}` : "";
+    return request<{ projects: Project[] }>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/projects${suffix}`,
+    );
+  },
+  get(workspaceId: string, projectId: string) {
+    return request<{ project: Project }>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}`,
+    );
+  },
+  create(workspaceId: string, input: ProjectInput) {
+    return request<{ project: Project }>(`/workspaces/${encodeURIComponent(workspaceId)}/projects`, {
+      method: "POST",
+      body: jsonBody(input),
+    });
+  },
+  update(workspaceId: string, projectId: string, input: ProjectUpdateInput) {
+    return request<{ project: Project }>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}`,
+      { method: "PATCH", body: jsonBody(input) },
+    );
+  },
+  setArchived(workspaceId: string, projectId: string, isArchived: boolean) {
+    return request<{ project: Project }>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/archive`,
+      { method: "PATCH", body: jsonBody({ isArchived }) },
+    );
+  },
+  remove(workspaceId: string, projectId: string) {
+    return request<null>(
+      `/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}`,
+      { method: "DELETE" },
+    );
   },
 };
 
