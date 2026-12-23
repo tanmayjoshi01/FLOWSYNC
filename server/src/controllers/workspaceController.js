@@ -51,26 +51,6 @@ function requireObjectId(value) {
   }
 }
 
-async function findMembership(workspaceId, userId) {
-  return WorkspaceMember.findOne({ workspaceId, userId }).lean();
-}
-
-async function findVisibleWorkspace(workspaceId, userId) {
-  requireObjectId(workspaceId);
-
-  const membership = await findMembership(workspaceId, userId);
-  if (!membership) {
-    throw new AppError(403, "WORKSPACE_ACCESS_DENIED", "You do not have access to this workspace.");
-  }
-
-  const workspace = await Workspace.findOne({ _id: workspaceId, isDeleted: false }).lean();
-  if (!workspace) {
-    throw new AppError(404, "WORKSPACE_NOT_FOUND", "The workspace was not found.");
-  }
-
-  return { workspace, membership };
-}
-
 export const createWorkspace = asyncHandler(async (req, res) => {
   const input = validate(createWorkspaceSchema, req.body);
   const slug = input.slug || slugify(input.name);
@@ -141,13 +121,11 @@ export const listWorkspaces = asyncHandler(async (req, res) => {
 });
 
 export const getWorkspace = asyncHandler(async (req, res) => {
-  const { workspace, membership } = await findVisibleWorkspace(req.params.workspaceId, req.user._id);
-
   res.status(200).json({
     success: true,
     data: {
-      workspace,
-      membershipRole: membership.role,
+      workspace: req.workspace,
+      membershipRole: req.workspaceMembership.role,
     },
     message: "Workspace retrieved",
   });
@@ -155,14 +133,9 @@ export const getWorkspace = asyncHandler(async (req, res) => {
 
 export const updateWorkspace = asyncHandler(async (req, res) => {
   const input = validate(updateWorkspaceSchema, req.body);
-  const { workspace, membership } = await findVisibleWorkspace(req.params.workspaceId, req.user._id);
-
-  if (membership.role !== "owner") {
-    throw new AppError(403, "FORBIDDEN", "Only the workspace Owner can edit this workspace.");
-  }
 
   const updated = await Workspace.findOneAndUpdate(
-    { _id: workspace._id, isDeleted: false },
+    { _id: req.workspace._id, isDeleted: false },
     { $set: input },
     { returnDocument: "after", runValidators: true },
   ).lean();

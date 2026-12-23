@@ -239,4 +239,139 @@ Response envelope: `{ "success": true, "data": { "workspace": <updated-workspace
 - `403 WORKSPACE_ACCESS_DENIED` / `403 FORBIDDEN`: no workspace membership or insufficient role.
 - `409 EMAIL_ALREADY_EXISTS` / `409 CONFLICT`: duplicate email or unique workspace slug.
 
-The API accepts `http://localhost:5173` by default for local Vite development. Configure additional exact HTTP/HTTPS origins through `CORS_ORIGINS`; wildcard origins are rejected.
+The API accepts `http://localhost:5173` and `http://127.0.0.1:5173` by default for local Vite development. Configure additional exact HTTP/HTTPS origins through `CORS_ORIGINS`; wildcard origins are rejected.
+
+## P02 Team Member Endpoints
+
+All team routes require the workspace route guard plus the permissions below.
+
+### `GET /api/v1/workspaces/:workspaceId/members`
+
+Owner/Admin only. Returns active curated users joined to membership metadata:
+
+```json
+{
+  "success": true,
+  "data": {
+    "members": [
+      {
+        "memberId": "<WorkspaceMemberId>",
+        "role": "member",
+        "joinedAt": "<ISO-8601>",
+        "user": {
+          "id": "<UserId>",
+          "name": "Taylor Morgan",
+          "email": "taylor@example.com",
+          "avatarUrl": null,
+          "isActive": true,
+          "createdAt": "<ISO-8601>",
+          "updatedAt": "<ISO-8601>"
+        }
+      }
+    ]
+  },
+  "message": "Workspace members retrieved"
+}
+```
+
+### `POST /api/v1/workspaces/:workspaceId/members`
+
+Owner/Admin. Owner may assign `admin`, `member` or `viewer`; Admin may assign only `member` or `viewer`.
+
+Request: `{ "email": "member@example.com", "role": "member" }`.
+
+Returns 201:
+
+```json
+{
+  "success": true,
+  "data": {
+    "member": {
+      "memberId": "<WorkspaceMemberId>",
+      "role": "member",
+      "joinedAt": "<ISO-8601>",
+      "user": { "id": "<UserId>", "name": "Member Name", "email": "member@example.com", "avatarUrl": null, "isActive": true, "createdAt": "<ISO-8601>", "updatedAt": "<ISO-8601>" }
+    }
+  },
+  "message": "Workspace member added"
+}
+```
+
+Unknown/inactive users return `404 USER_NOT_FOUND`; duplicate membership returns `409 MEMBERSHIP_ALREADY_EXISTS`.
+
+### `PATCH /api/v1/workspaces/:workspaceId/members/:memberId`
+
+Owner/Admin. `memberId` is a `WorkspaceMember` document ID.
+
+Request: `{ "role": "viewer" }`.
+
+Owner may change non-Owner memberships. Admin may change only Member/Viewer memberships and may not assign Admin or modify another Admin. Owner/owner-target operations return `403 OWNER_ROLE_PROTECTED`; unauthorized escalation returns `403 ROLE_ESCALATION_DENIED`; a target from another workspace returns `404 MEMBER_NOT_FOUND`.
+
+### `DELETE /api/v1/workspaces/:workspaceId/members/:memberId`
+
+Owner/Admin. Admin may remove Member/Viewer only. Owner membership cannot be removed.
+
+Returns 200:
+
+```json
+{
+  "success": true,
+  "data": { "memberId": "<WorkspaceMemberId>", "userId": "<UserId>" },
+  "message": "Workspace member removed"
+}
+```
+
+## P02 Project Endpoints
+
+### Project fields
+
+- `name`: String, 2-120 characters, required on create.
+- `description`: String, max 2000 characters, optional/null.
+- `priority`: `low | medium | high`, default `medium`.
+- `status`: `planning | in_progress | completed | on_hold`, default `planning`.
+- `startDate` / `endDate`: optional date-only `YYYY-MM-DD`; API stores UTC midnight Dates.
+- `isArchived`: Boolean.
+- `workspaceId`, `ownerId`, `createdBy`, timestamps are server-derived/returned metadata.
+
+### `GET /api/v1/workspaces/:workspaceId/projects`
+
+All workspace members may list projects. Query parameters:
+
+- `q`: text search in name/description, maximum 100 characters.
+- `status`: one of `planning`, `in_progress`, `completed`, `on_hold`.
+- `priority`: `low`, `medium`, `high`.
+- `archived`: `true` or `false`; default `false`.
+
+Normal lists exclude soft-deleted projects and default to non-archived projects.
+
+### `POST /api/v1/workspaces/:workspaceId/projects`
+
+Owner/Admin/Member. Request may contain `name`, `description`, `priority`, `status`, `startDate`, `endDate`. `workspaceId` and `createdBy` are derived server-side.
+
+Returns 201 with `{ data: { project }, message: "Project created" }`.
+
+### `GET /api/v1/workspaces/:workspaceId/projects/:projectId`
+
+All workspace members; project must belong to the workspace and not be soft-deleted.
+
+### `PATCH /api/v1/workspaces/:workspaceId/projects/:projectId`
+
+Owner/Admin/Member; body is a non-empty allowlisted subset of `name`, `description`, `priority`, `status`, `startDate`, `endDate`. Archived projects must be unarchived before editing. Unknown fields and empty updates return `422`.
+
+### `PATCH /api/v1/workspaces/:workspaceId/projects/:projectId/archive`
+
+Owner/Admin. Request: `{ "isArchived": true }` or `{ "isArchived": false }`.
+
+### `DELETE /api/v1/workspaces/:workspaceId/projects/:projectId`
+
+Owner/Admin. Uses soft deletion, returning:
+
+```json
+{
+  "success": true,
+  "data": { "projectId": "<ProjectId>", "deletedAt": "<ISO-8601>" },
+  "message": "Project deleted"
+}
+```
+
+Viewer mutations return `403`. Cross-workspace project IDs return `404 PROJECT_NOT_FOUND`. Invalid date ranges return `422 VALIDATION_ERROR` with `error.fields.endDate`.
