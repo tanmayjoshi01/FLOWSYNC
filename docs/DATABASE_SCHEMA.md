@@ -45,15 +45,26 @@ A unique compound index on `(workspaceId, userId)` prevents duplicate membership
 ### Project
 
 - `_id: ObjectId`
-- `workspaceId: ObjectId`, reference to Workspace
-- `name: String`
-- `description: String`, optional
-- `status: String`
-- `startDate: Date`, optional
-- `endDate: Date`, optional
-- `ownerId: ObjectId`, reference to User
-- `createdAt: Date`
-- `updatedAt: Date`
+- `workspaceId: ObjectId`, required reference to Workspace
+- `name: String`, required, trim, 2-120 characters
+- `description: String`, optional, trim, max 2000 characters, default `null`
+- `priority: String`, enum `low | medium | high`, default `medium`, required
+- `status: String`, enum `planning | in_progress | completed | on_hold`, default `planning`, required
+- `startDate: Date`, optional, default `null`; API accepts date-only `YYYY-MM-DD` and stores UTC midnight
+- `endDate: Date`, optional, default `null`; must not precede `startDate`
+- `ownerId: ObjectId`, required reference to the project owner user
+- `createdBy: ObjectId`, required reference to the creating user
+- `isArchived: Boolean`, default `false`
+- `isDeleted: Boolean`, default `false`
+- `deletedAt: Date`, nullable, default `null`
+- Mongoose timestamps
+
+Project indexes support workspace listings and archive/status/priority filtering:
+
+- `{ workspaceId: 1, isDeleted: 1, isArchived: 1, createdAt: -1 }`
+- `{ workspaceId: 1, status: 1, isDeleted: 1, isArchived: 1 }`
+- `{ workspaceId: 1, priority: 1, isDeleted: 1, isArchived: 1 }`
+- `{ ownerId: 1, workspaceId: 1 }`
 
 ### Task
 

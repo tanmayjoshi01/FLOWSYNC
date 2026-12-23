@@ -5,6 +5,7 @@ import mongoose from "mongoose";
 import User from "../src/models/User.js";
 import Workspace from "../src/models/Workspace.js";
 import WorkspaceMember from "../src/models/WorkspaceMember.js";
+import Project from "../src/models/Project.js";
 
 process.env.JWT_ACCESS_SECRET = "flowsync-test-secret-that-is-at-least-32-characters";
 process.env.JWT_ACCESS_EXPIRES_IN = "24h";
@@ -17,8 +18,17 @@ const { default: connectDatabase } = await import("../src/config/database.js");
 let server;
 let baseUrl;
 let ownerToken;
+let ownerUserId;
 let otherToken;
 let workspaceId;
+let otherWorkspaceId;
+let teamMemberToken;
+let teamMemberId;
+let viewerToken;
+let viewerId;
+let adminMembershipId;
+let projectId;
+let projectViewerToken;
 
 async function request(path, options = {}) {
   const headers = { ...(options.headers || {}) };
@@ -47,7 +57,12 @@ test.before(async () => {
 
   await connectDatabase();
   await mongoose.connection.db.dropDatabase();
-  await Promise.all([User.createIndexes(), Workspace.createIndexes(), WorkspaceMember.createIndexes()]);
+  await Promise.all([
+    User.createIndexes(),
+    Workspace.createIndexes(),
+    WorkspaceMember.createIndexes(),
+    Project.createIndexes(),
+  ]);
 
   await new Promise((resolve) => {
     server = app.listen(0, "127.0.0.1", resolve);
@@ -86,6 +101,7 @@ test("registration creates a public user and 24-hour JWT", async () => {
   assert.equal(typeof response.body.data.accessToken, "string");
 
   ownerToken = response.body.data.accessToken;
+  ownerUserId = response.body.data.user.id;
 
   const payload = JSON.parse(Buffer.from(ownerToken.split(".")[1], "base64url").toString());
   assert.equal(payload.exp - payload.iat, 24 * 60 * 60);
@@ -206,11 +222,358 @@ test("another user registers and workspace access is isolated", async () => {
     body: { name: "Member Workspace" },
   });
   assert.equal(otherWorkspace.status, 201);
+  otherWorkspaceId = otherWorkspace.body.data.workspace._id;
 
-  const crossWorkspace = await request(`/api/v1/workspaces/${otherWorkspace.body.data.workspace._id}`, {
+  const crossWorkspace = await request(`/api/v1/workspaces/${otherWorkspaceId}`, {
     headers: { Authorization: `Bearer ${ownerToken}` },
   });
   assert.equal(crossWorkspace.status, 403);
+});
+
+test("team APIs list curated memberships and safely add existing users", async () => {
+  const memberRegistration = await request("/api/v1/auth/register", {
+    method: "POST",
+    body: { name: "Team Member", email: "team-member@example.test", password: "TeamMember123!" },
+  });
+  assert.equal(memberRegistration.status, 201);
+  teamMemberToken = memberRegistration.body.data.accessToken;
+
+  const viewerRegistration = await request("/api/v1/auth/register", {
+    method: "POST",
+    body: { name: "Team Viewer", email: "team-viewer@example.test", password: "TeamViewer123!" },
+  });
+  assert.equal(viewerRegistration.status, 201);
+  viewerToken = viewerRegistration.body.data.accessToken;
+
+  const invalidEmail = await request(`/api/v1/workspaces/${workspaceId}/members`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: { email: "not-an-email", role: "member" },
+  });
+  assert.equal(invalidEmail.status, 422);
+  assert.equal(typeof invalidEmail.body.error.fields.email, "string");
+
+  const unknownUser = await request(`/api/v1/workspaces/${workspaceId}/members`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: { email: "absent@example.test", role: "member" },
+  });
+  assert.equal(unknownUser.status, 404);
+  assert.equal(unknownUser.body.error.code, "USER_NOT_FOUND");
+
+  const addedMember = await request(`/api/v1/workspaces/${workspaceId}/members`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: { email: "team-member@example.test", role: "member" },
+  });
+  assert.equal(addedMember.status, 201);
+  assert.equal(addedMember.body.data.member.role, "member");
+  assert.equal(addedMember.body.data.member.user.email, "team-member@example.test");
+  assert.equal("passwordHash" in addedMember.body.data.member.user, false);
+  teamMemberId = addedMember.body.data.member.memberId;
+
+  const duplicateMember = await request(`/api/v1/workspaces/${workspaceId}/members`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: { email: "team-member@example.test", role: "viewer" },
+  });
+  assert.equal(duplicateMember.status, 409);
+  assert.equal(duplicateMember.body.error.code, "MEMBERSHIP_ALREADY_EXISTS");
+
+  await User.create({
+    name: "Inactive User",
+    email: "inactive@example.test",
+    passwordHash: "not-used-in-test",
+    isActive: false,
+  });
+  const inactiveUser = await request(`/api/v1/workspaces/${workspaceId}/members`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: { email: "inactive@example.test", role: "member" },
+  });
+  assert.equal(inactiveUser.status, 404);
+  assert.equal(inactiveUser.body.error.code, "USER_NOT_FOUND");
+
+  const addedViewer = await request(`/api/v1/workspaces/${workspaceId}/members`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: { email: "team-viewer@example.test", role: "viewer" },
+  });
+  assert.equal(addedViewer.status, 201);
+  viewerId = addedViewer.body.data.member.memberId;
+
+  const addedAdmin = await request(`/api/v1/workspaces/${workspaceId}/members`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: { email: "member@example.com", role: "admin" },
+  });
+  assert.equal(addedAdmin.status, 201);
+  adminMembershipId = addedAdmin.body.data.member.memberId;
+
+  const list = await request(`/api/v1/workspaces/${workspaceId}/members`, {
+    headers: { Authorization: `Bearer ${ownerToken}` },
+  });
+  assert.equal(list.status, 200);
+  assert.equal(list.body.data.members.length, 4);
+  assert.ok(list.body.data.members.every((member) => member.memberId && member.user && member.role && member.joinedAt));
+
+  const viewerCannotList = await request(`/api/v1/workspaces/${workspaceId}/members`, {
+    headers: { Authorization: `Bearer ${viewerToken}` },
+  });
+  assert.equal(viewerCannotList.status, 403);
+});
+
+test("Admin limits, Owner protection, target workspace scoping and removal are enforced", async () => {
+  const ownerMembership = await WorkspaceMember.findOne({ workspaceId, userId: ownerUserId }).lean();
+  const foreignMembership = await WorkspaceMember.findOne({ workspaceId: otherWorkspaceId }).lean();
+
+  const foreignTarget = await request(`/api/v1/workspaces/${workspaceId}/members/${foreignMembership._id}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: { role: "member" },
+  });
+  assert.equal(foreignTarget.status, 404);
+
+  const ownerProtected = await request(`/api/v1/workspaces/${workspaceId}/members/${ownerMembership._id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${ownerToken}` },
+  });
+  assert.equal(ownerProtected.status, 403);
+  assert.equal(ownerProtected.body.error.code, "OWNER_ROLE_PROTECTED");
+
+  const adminPromotesMember = await request(`/api/v1/workspaces/${workspaceId}/members/${teamMemberId}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${otherToken}` },
+    body: { role: "admin" },
+  });
+  assert.equal(adminPromotesMember.status, 403);
+  assert.equal(adminPromotesMember.body.error.code, "ROLE_ESCALATION_DENIED");
+
+  const adminModifiesAdmin = await request(`/api/v1/workspaces/${workspaceId}/members/${adminMembershipId}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${otherToken}` },
+    body: { role: "member" },
+  });
+  assert.equal(adminModifiesAdmin.status, 403);
+
+  const adminRemovesOwner = await request(`/api/v1/workspaces/${workspaceId}/members/${ownerMembership._id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${otherToken}` },
+  });
+  assert.equal(adminRemovesOwner.status, 403);
+
+  const updatedByAdmin = await request(`/api/v1/workspaces/${workspaceId}/members/${teamMemberId}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${otherToken}` },
+    body: { role: "viewer" },
+  });
+  assert.equal(updatedByAdmin.status, 200);
+  assert.equal(updatedByAdmin.body.data.member.role, "viewer");
+
+  const restoredByOwner = await request(`/api/v1/workspaces/${workspaceId}/members/${teamMemberId}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: { role: "member" },
+  });
+  assert.equal(restoredByOwner.status, 200);
+
+  const removed = await request(`/api/v1/workspaces/${workspaceId}/members/${viewerId}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${otherToken}` },
+  });
+  assert.equal(removed.status, 200);
+  assert.equal(removed.body.data.memberId, viewerId);
+
+  const removedUserAccess = await request(`/api/v1/workspaces/${workspaceId}`, {
+    headers: { Authorization: `Bearer ${viewerToken}` },
+  });
+  assert.equal(removedUserAccess.status, 403);
+});
+
+test("Project APIs support create, retrieval, editing, search and filtering", async () => {
+  const viewerRegistration = await request("/api/v1/auth/register", {
+    method: "POST",
+    body: { name: "Project Viewer", email: "project-viewer@example.test", password: "ProjectViewer123!" },
+  });
+  assert.equal(viewerRegistration.status, 201);
+  projectViewerToken = viewerRegistration.body.data.accessToken;
+
+  const viewerAdded = await request(`/api/v1/workspaces/${workspaceId}/members`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: { email: "project-viewer@example.test", role: "viewer" },
+  });
+  assert.equal(viewerAdded.status, 201);
+
+  const viewerCreate = await request(`/api/v1/workspaces/${workspaceId}/projects`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${projectViewerToken}` },
+    body: { name: "Viewer Project" },
+  });
+  assert.equal(viewerCreate.status, 403);
+
+  const ownerCreate = await request(`/api/v1/workspaces/${workspaceId}/projects`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: {
+      name: "Phoenix Launch",
+      description: "Browser and API launch",
+      priority: "high",
+      status: "in_progress",
+      startDate: "2026-12-23",
+      endDate: "2026-12-31",
+    },
+  });
+  assert.equal(ownerCreate.status, 201);
+  assert.equal(ownerCreate.body.data.project.priority, "high");
+  assert.equal(ownerCreate.body.data.project.status, "in_progress");
+  projectId = ownerCreate.body.data.project._id;
+
+  const invalidStatus = await request(`/api/v1/workspaces/${workspaceId}/projects`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: { name: "Invalid Status", status: "blocked" },
+  });
+  assert.equal(invalidStatus.status, 422);
+  assert.equal(typeof invalidStatus.body.error.fields.status, "string");
+
+  const invalidPriority = await request(`/api/v1/workspaces/${workspaceId}/projects`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: { name: "Invalid Priority", priority: "urgent" },
+  });
+  assert.equal(invalidPriority.status, 422);
+  assert.equal(typeof invalidPriority.body.error.fields.priority, "string");
+
+  const invalidDateRange = await request(`/api/v1/workspaces/${workspaceId}/projects`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: { name: "Invalid Dates", startDate: "2026-12-31", endDate: "2026-12-23" },
+  });
+  assert.equal(invalidDateRange.status, 422);
+  assert.equal(typeof invalidDateRange.body.error.fields.endDate, "string");
+
+  const memberCreate = await request(`/api/v1/workspaces/${workspaceId}/projects`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${teamMemberToken}` },
+    body: { name: "Member Project", priority: "low", status: "planning" },
+  });
+  assert.equal(memberCreate.status, 201);
+
+  const emptyEdit = await request(`/api/v1/workspaces/${workspaceId}/projects/${projectId}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${teamMemberToken}` },
+    body: {},
+  });
+  assert.equal(emptyEdit.status, 422);
+
+  const unknownEdit = await request(`/api/v1/workspaces/${workspaceId}/projects/${projectId}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${teamMemberToken}` },
+    body: { unknownField: "rejected" },
+  });
+  assert.equal(unknownEdit.status, 422);
+
+  const memberEdit = await request(`/api/v1/workspaces/${workspaceId}/projects/${projectId}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${teamMemberToken}` },
+    body: { status: "completed", description: "Member updated" },
+  });
+  assert.equal(memberEdit.status, 200);
+  assert.equal(memberEdit.body.data.project.status, "completed");
+
+  const viewerEdit = await request(`/api/v1/workspaces/${workspaceId}/projects/${projectId}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${projectViewerToken}` },
+    body: { name: "Viewer Edit" },
+  });
+  assert.equal(viewerEdit.status, 403);
+
+  const getProject = await request(`/api/v1/workspaces/${workspaceId}/projects/${projectId}`, {
+    headers: { Authorization: `Bearer ${ownerToken}` },
+  });
+  assert.equal(getProject.status, 200);
+  assert.equal(getProject.body.data.project.name, "Phoenix Launch");
+
+  const invalidProjectId = await request(`/api/v1/workspaces/${workspaceId}/projects/not-an-object-id`, {
+    headers: { Authorization: `Bearer ${ownerToken}` },
+  });
+  assert.equal(invalidProjectId.status, 400);
+  assert.equal(invalidProjectId.body.error.code, "INVALID_ID");
+
+  const filtered = await request(`/api/v1/workspaces/${workspaceId}/projects?status=completed&priority=high&q=phoenix`, {
+    headers: { Authorization: `Bearer ${ownerToken}` },
+  });
+  assert.equal(filtered.status, 200);
+  assert.equal(filtered.body.data.projects.length, 1);
+  assert.equal(filtered.body.data.projects[0]._id, projectId);
+
+  const crossWorkspace = await request(`/api/v1/workspaces/${otherWorkspaceId}/projects/${projectId}`, {
+    headers: { Authorization: `Bearer ${teamMemberToken}` },
+  });
+  assert.equal(crossWorkspace.status, 403);
+});
+
+test("Project archive, unarchive and soft deletion enforce Owner/Admin mutation rules", async () => {
+  const viewerArchive = await request(`/api/v1/workspaces/${workspaceId}/projects/${projectId}/archive`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${projectViewerToken}` },
+    body: { isArchived: true },
+  });
+  assert.equal(viewerArchive.status, 403);
+
+  const memberArchive = await request(`/api/v1/workspaces/${workspaceId}/projects/${projectId}/archive`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${teamMemberToken}` },
+    body: { isArchived: true },
+  });
+  assert.equal(memberArchive.status, 403);
+
+  const adminArchive = await request(`/api/v1/workspaces/${workspaceId}/projects/${projectId}/archive`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${otherToken}` },
+    body: { isArchived: true },
+  });
+  assert.equal(adminArchive.status, 200);
+  assert.equal(adminArchive.body.data.project.isArchived, true);
+
+  const archivedList = await request(`/api/v1/workspaces/${workspaceId}/projects?archived=true`, {
+    headers: { Authorization: `Bearer ${ownerToken}` },
+  });
+  assert.equal(archivedList.status, 200);
+  assert.equal(archivedList.body.data.projects.some((project) => project._id === projectId), true);
+
+  const editArchived = await request(`/api/v1/workspaces/${workspaceId}/projects/${projectId}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${ownerToken}` },
+    body: { name: "Must Unarchive" },
+  });
+  assert.equal(editArchived.status, 409);
+
+  const adminUnarchive = await request(`/api/v1/workspaces/${workspaceId}/projects/${projectId}/archive`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${otherToken}` },
+    body: { isArchived: false },
+  });
+  assert.equal(adminUnarchive.status, 200);
+  assert.equal(adminUnarchive.body.data.project.isArchived, false);
+
+  const memberDelete = await request(`/api/v1/workspaces/${workspaceId}/projects/${projectId}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${teamMemberToken}` },
+  });
+  assert.equal(memberDelete.status, 403);
+
+  const ownerDelete = await request(`/api/v1/workspaces/${workspaceId}/projects/${projectId}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${ownerToken}` },
+  });
+  assert.equal(ownerDelete.status, 200);
+
+  const deletedGet = await request(`/api/v1/workspaces/${workspaceId}/projects/${projectId}`, {
+    headers: { Authorization: `Bearer ${ownerToken}` },
+  });
+  assert.equal(deletedGet.status, 404);
 });
 
 test("workspace listing, retrieval and owner editing work", async () => {
