@@ -60,17 +60,16 @@ Development and production database names and credentials must be separated. Dat
 
 ## Authentication and Sessions
 
-FLOWSYNC uses short-lived JWT access tokens and MongoDB-backed refresh sessions.
+Current P01 implementation uses a signed JWT in `Authorization: Bearer <token>`.
 
-- Access JWT lifetime: 15 minutes.
-- Refresh JWT lifetime: 7 days.
-- Access and refresh cookies are `HttpOnly`.
-- Cookies use `Secure=true` in production.
-- Production cross-origin cookies use `SameSite=None` for Vercel-to-Render requests.
-- Refresh tokens are rotated and stored in MongoDB only as hashes.
-- Logout revokes the refresh session and clears access and refresh cookies.
-- CSRF protection is required for cookie-authenticated mutation and refresh requests.
-- Expired access tokens may be refreshed; expired or revoked refresh sessions require login.
+- Access JWT lifetime: 24 hours (`JWT_ACCESS_EXPIRES_IN`, default `24h`).
+- Registration and login return `accessToken` and public user data.
+- Authentication middleware verifies signature/expiry and loads the active user.
+- Logout is stateless: the client discards the token; the backend does not revoke it. A copied token remains valid until expiry.
+- The older refresh-cookie design is not implemented and must not be assumed by frontend integration.
+- Before public production use, plan revocable sessions; recommended direction is short-lived access JWTs with rotated, hashed refresh sessions, secure HttpOnly cookies and appropriate CSRF protection if cookie authentication is adopted.
+
+Startup requires `MONGODB_URI` and a non-placeholder `JWT_ACCESS_SECRET` of at least 32 characters. The configured JWT duration is validated before connecting to MongoDB.
 
 ## Cross-Cutting Rules
 

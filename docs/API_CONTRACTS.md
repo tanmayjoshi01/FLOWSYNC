@@ -119,3 +119,124 @@ A request for a workspace where the authenticated user has no membership returns
 - Use ISO 8601 strings for timestamps.
 - Pagination uses one-based `page` numbering.
 - Endpoint implementations must not invent a response shape outside this contract.
+
+## Current P01 Wire Formats
+
+These are the shapes returned by the existing implementation. Keep the top-level success/error envelopes unchanged for frontend integration.
+
+### `GET /api/v1/health`
+
+Public, no body; returns HTTP 200:
+
+```json
+{
+  "success": true,
+  "data": { "status": "ok", "database": "connected" },
+  "message": "FLOWSYNC API is running"
+}
+```
+
+### `POST /api/v1/auth/register`
+
+Public request: `{ "name": "Taylor Morgan", "email": "taylor@example.com", "password": "..." }`.
+Returns HTTP 201 with `data.user` public fields (`id`, `name`, `email`, `avatarUrl`, `isActive`, `createdAt`, `updatedAt`) and `data.accessToken`. `passwordHash` is never returned.
+
+Registration and login success body (login uses HTTP 200; registration HTTP 201):
+
+```json
+{
+  "success": true,
+  "data": {
+    "user": {
+      "id": "<userId>",
+      "name": "Taylor Morgan",
+      "email": "taylor@example.com",
+      "avatarUrl": null,
+      "isActive": true,
+      "createdAt": "<ISO-8601>",
+      "updatedAt": "<ISO-8601>"
+    },
+    "accessToken": "<24-hour-jwt>"
+  },
+  "message": "Registration successful"
+}
+```
+
+### `POST /api/v1/auth/login`
+
+Public request: `{ "email": "taylor@example.com", "password": "..." }`.
+Returns HTTP 200 with the same `data.user` and `data.accessToken` shape as registration. Invalid credentials return 401.
+
+### `GET /api/v1/auth/me`
+
+Requires `Authorization: Bearer <token>`; no body. Returns HTTP 200: `{ "success": true, "data": { "user": { "id", "name", "email", "avatarUrl", "isActive", "createdAt", "updatedAt" } }, "message": "Current user" }`.
+
+The current-user data uses the same public user fields as auth success, nested under `data.user`; it does not include `accessToken`.
+
+### `POST /api/v1/auth/logout`
+
+Requires a valid Bearer token; no body. Returns HTTP 200 with `data: null` and message `Logout successful. Discard the access token.` This endpoint does not revoke the JWT. A copied token remains valid until its 24-hour expiry.
+
+```json
+{
+  "success": true,
+  "data": null,
+  "message": "Logout successful. Discard the access token."
+}
+```
+
+### `POST /api/v1/workspaces`
+
+Requires Bearer authentication. Request: `{ "name": "Engineering Team", "slug": "engineering-team", "description": "..." }`; `slug` and `description` are optional. If `slug` is omitted, the server derives it from the initial name.
+
+Returns HTTP 201 with `data.workspace` (workspace document) and sibling `data.membership: { "role": "owner" }`. The `membershipRole` property is not nested inside the create response's workspace.
+
+```json
+{
+  "success": true,
+  "data": {
+    "workspace": {
+      "_id": "<workspaceId>",
+      "name": "Engineering Team",
+      "slug": "engineering-team",
+      "description": null,
+      "ownerId": "<userId>",
+      "createdAt": "<ISO-8601>",
+      "updatedAt": "<ISO-8601>"
+    },
+    "membership": { "role": "owner" }
+  },
+  "message": "Workspace created"
+}
+```
+
+### `GET /api/v1/workspaces`
+
+Requires Bearer authentication; no body. Returns HTTP 200 with `data.workspaces`, an array containing workspace fields plus `membershipRole` on each workspace item. The database query starts from the caller's `WorkspaceMember` documents and populates only non-deleted workspace fields.
+
+Each list item has `_id`, `name`, `slug`, `description`, `ownerId`, `createdAt`, `updatedAt`, and `membershipRole`. The endpoint returns `{ "success": true, "data": { "workspaces": [<workspace-with-membershipRole>] }, "message": "Workspaces retrieved" }`.
+
+### `GET /api/v1/workspaces/:workspaceId`
+
+Requires Bearer authentication and workspace membership. Returns HTTP 200 with sibling properties `data.workspace` and `data.membershipRole`. The current `.lean()` workspace value also contains Mongoose/internal soft-delete/version fields; clients should use the documented public fields and ignore unknown properties.
+
+Response envelope: `{ "success": true, "data": { "workspace": <workspace-document>, "membershipRole": "owner|admin|member|viewer" }, "message": "Workspace retrieved" }`.
+
+### `PATCH /api/v1/workspaces/:workspaceId`
+
+Requires Bearer authentication and the Owner membership. Request is a non-empty subset of `{ "name": "...", "slug": "...", "description": "..." }`. Returns HTTP 200 with sibling `data.workspace` and `data.membershipRole: "owner"`.
+
+Changing `name` does not regenerate `slug` during PATCH. To change the slug, the request must include `slug` explicitly. The current `.lean()` response can include Mongoose/internal soft-delete/version fields; clients should ignore unknown properties.
+
+Response envelope: `{ "success": true, "data": { "workspace": <updated-workspace-document>, "membershipRole": "owner" }, "message": "Workspace updated" }`.
+
+## P01 Error Codes
+
+- `422 VALIDATION_ERROR`: includes `error.fields` as a map from field name to message.
+- `400 INVALID_JSON`: malformed JSON body; parser details are not exposed.
+- `400 INVALID_ID`: malformed workspace ObjectId.
+- `401 UNAUTHORIZED` / `401 INVALID_TOKEN` / `401 INVALID_CREDENTIALS`: authentication failure.
+- `403 WORKSPACE_ACCESS_DENIED` / `403 FORBIDDEN`: no workspace membership or insufficient role.
+- `409 EMAIL_ALREADY_EXISTS` / `409 CONFLICT`: duplicate email or unique workspace slug.
+
+The API accepts `http://localhost:5173` by default for local Vite development. Configure additional exact HTTP/HTTPS origins through `CORS_ORIGINS`; wildcard origins are rejected.
