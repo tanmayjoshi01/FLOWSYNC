@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import User from "../models/User.js";
 import Workspace from "../models/Workspace.js";
 import WorkspaceMember from "../models/WorkspaceMember.js";
+import Project from "../models/Project.js";
 
 export default async function connectDatabase(mongoUri = process.env.MONGODB_URI) {
 
@@ -20,5 +21,6 @@ export async function initializeModelIndexes() {
     User.createIndexes(),
     Workspace.createIndexes(),
     WorkspaceMember.createIndexes(),
+    Project.createIndexes(),
   ]);
 }

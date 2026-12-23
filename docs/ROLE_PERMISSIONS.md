@@ -37,3 +37,13 @@ Permissions are based on a user's role in a workspace. The same membership role 
 - Missing or invalid authentication returns `401`.
 - Authenticated users without sufficient permission return `403`.
 - Authorization decisions must be enforced server-side on every mutation and sensitive read.
+
+## P02 Team and Project Rules
+
+- Owner may list, add and remove non-Owner team members and may assign Admin, Member or Viewer roles.
+- Admin may list/invite/remove Member and Viewer memberships and may change Member/Viewer roles.
+- Admin may not manage Admin memberships, assign Admin, or modify/remove the Owner membership.
+- Member may view projects and team listings where the listing contract permits it, but may not perform team administration or archive/delete projects.
+- Viewer has read-only access and cannot create/edit/archive/delete projects or manage team membership.
+- Owner/Admin may create, archive, unarchive and soft-delete projects; Member may create and edit non-archived projects; Viewer may not mutate projects.
+- Workspace membership and project lookups must include the current workspace ID. A membership or project from another workspace cannot be targeted.
