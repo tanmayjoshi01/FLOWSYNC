@@ -30,8 +30,8 @@ export function AppShell({ children, workspaces, activeWorkspaceId, onSwitchWork
 
         <div className="sidebar-bottom">
           <div className="sidebar-profile">
-            <span className="avatar avatar-small">TM</span>
-            <span className="profile-copy"><strong>Taylor Morgan</strong><small>Workspace owner</small></span>
+            <span className="avatar avatar-small">SP</span>
+            <span className="profile-copy"><strong>Shravanee Pawar</strong><small>Workspace owner</small></span>
             <button className="icon-button logout-button" type="button" aria-label="Sign out" title="Sign out" onClick={onLogout}>
               <LogOut size={17} />
             </button>
