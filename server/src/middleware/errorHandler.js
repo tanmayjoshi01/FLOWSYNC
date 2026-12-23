@@ -6,22 +6,26 @@ export function errorHandler(error, req, res, next) {
   let message = error.message || "An unexpected error occurred.";
   let fields;
 
-  if (error instanceof mongoose.Error.ValidationError) {
+  if (error?.type === "entity.parse.failed") {
+    statusCode = 400;
+    code = "INVALID_JSON";
+    message = "Request body must contain valid JSON.";
+  } else if (error?.type === "entity.too.large") {
+    statusCode = 413;
+    code = "PAYLOAD_TOO_LARGE";
+    message = "Request body exceeds the allowed size.";
+  } else if (error instanceof mongoose.Error.ValidationError) {
     statusCode = 422;
     code = "VALIDATION_ERROR";
     message = "The request contains invalid fields.";
     fields = Object.fromEntries(
       Object.entries(error.errors).map(([field, issue]) => [field, issue.message]),
     );
-  }
-
-  if (error?.name === "MongoServerError" && error?.code === 11000) {
+  } else if (error?.name === "MongoServerError" && error?.code === 11000) {
     statusCode = 409;
     code = "CONFLICT";
     message = "A record with that value already exists.";
-  }
-
-  if (error?.message === "CORS_ORIGIN_NOT_ALLOWED") {
+  } else if (error?.message === "CORS_ORIGIN_NOT_ALLOWED") {
     statusCode = 403;
     code = "CORS_ORIGIN_NOT_ALLOWED";
     message = "The request origin is not allowed.";
@@ -29,6 +33,8 @@ export function errorHandler(error, req, res, next) {
 
   if (statusCode === 500) {
     message = "An unexpected error occurred.";
+  } else if (error?.fields && typeof error.fields === "object" && !Array.isArray(error.fields)) {
+    fields = error.fields;
   }
 
   const response = {

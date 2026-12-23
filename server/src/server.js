@@ -1,24 +1,37 @@
 import dotenv from "dotenv";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { validateEnvironment } from "./config/environment.js";
 
 const serverDirectory = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(serverDirectory, "../.env") });
 
-const { default: app } = await import("./app.js");
-const { default: connectDatabase } = await import("./config/database.js");
-
-const port = Number(process.env.PORT || 5001);
-
 async function startServer() {
-  await connectDatabase();
+  const configuration = validateEnvironment();
+  process.env.JWT_ACCESS_EXPIRES_IN = configuration.jwtAccessExpiresIn;
+  process.env.CORS_ORIGINS = configuration.corsOrigins.join(",");
 
-  app.listen(port, () => {
-    console.log(`FLOWSYNC API listening on port ${port}`);
+  const [
+    { default: app },
+    { default: connectDatabase, initializeModelIndexes },
+  ] = await Promise.all([
+    import("./app.js"),
+    import("./config/database.js"),
+  ]);
+
+  await connectDatabase(configuration.mongoUri);
+  await initializeModelIndexes();
+
+  app.listen(configuration.port, () => {
+    console.log(`FLOWSYNC API listening on port ${configuration.port}`);
   });
 }
 
 startServer().catch((error) => {
-  console.error("Failed to start FLOWSYNC API:", error.message);
+  if (error?.name === "EnvironmentConfigurationError") {
+    console.error(error.message);
+  } else {
+    console.error("Failed to start FLOWSYNC API. Verify MongoDB connectivity and server configuration.");
+  }
   process.exit(1);
 });
