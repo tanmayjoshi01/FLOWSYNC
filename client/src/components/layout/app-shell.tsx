@@ -1,12 +1,17 @@
-import { ArrowDownUp, LogOut, PanelLeftClose, Workflow } from "lucide-react";
+import { ArrowDownUp, FolderKanban, LogOut, PanelLeftClose, UsersRound, Workflow } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { PublicUser, Workspace } from "@/lib/contracts";
+
+export type AppSection = "workspaces" | "team" | "projects";
 
 type AppShellProps = {
   children: ReactNode;
   user: PublicUser;
+  activeSection: AppSection;
   workspaces: Workspace[];
   activeWorkspaceId: string | null;
+  workspaceSwitchPending: boolean;
+  onNavigate: (section: AppSection) => void;
   onSwitchWorkspace: (id: string | null) => void;
   onLogout: () => Promise<void>;
 };
@@ -15,7 +20,17 @@ function initials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase() || "U";
 }
 
-export function AppShell({ children, user, workspaces, activeWorkspaceId, onSwitchWorkspace, onLogout }: AppShellProps) {
+export function AppShell({
+  children,
+  user,
+  activeSection,
+  workspaces,
+  activeWorkspaceId,
+  workspaceSwitchPending,
+  onNavigate,
+  onSwitchWorkspace,
+  onLogout,
+}: AppShellProps) {
   const activeWorkspace = workspaces.find((workspace) => workspace._id === activeWorkspaceId);
   const [logoutPending, setLogoutPending] = useState(false);
 
@@ -37,11 +52,41 @@ export function AppShell({ children, user, workspaces, activeWorkspaceId, onSwit
         </a>
 
         <div className="sidebar-caption">Workspace</div>
-        <button className="nav-item nav-item-active" type="button" onClick={() => onSwitchWorkspace(null)}>
-          <PanelLeftClose size={17} />
-          <span>Workspaces</span>
-          <span className="nav-count">{workspaces.length}</span>
-        </button>
+        <nav className="sidebar-navigation" aria-label="Workspace navigation">
+          <button
+            className={`nav-item ${activeSection === "workspaces" ? "nav-item-active" : ""}`}
+            type="button"
+            aria-label="Workspaces"
+            aria-current={activeSection === "workspaces" ? "page" : undefined}
+            onClick={() => onNavigate("workspaces")}
+          >
+            <PanelLeftClose size={17} />
+            <span>Workspaces</span>
+            <span className="nav-count">{workspaces.length}</span>
+          </button>
+          <button
+            className={`nav-item ${activeSection === "team" ? "nav-item-active" : ""}`}
+            type="button"
+            aria-label="Team"
+            aria-current={activeSection === "team" ? "page" : undefined}
+            disabled={!activeWorkspaceId || workspaceSwitchPending}
+            onClick={() => onNavigate("team")}
+          >
+            <UsersRound size={17} />
+            <span>Team</span>
+          </button>
+          <button
+            className={`nav-item ${activeSection === "projects" ? "nav-item-active" : ""}`}
+            type="button"
+            aria-label="Projects"
+            aria-current={activeSection === "projects" ? "page" : undefined}
+            disabled={!activeWorkspaceId || workspaceSwitchPending}
+            onClick={() => onNavigate("projects")}
+          >
+            <FolderKanban size={17} />
+            <span>Projects</span>
+          </button>
+        </nav>
 
         <div className="sidebar-bottom">
           <div className="sidebar-profile">
@@ -60,7 +105,11 @@ export function AppShell({ children, user, workspaces, activeWorkspaceId, onSwit
           <label className="workspace-switcher">
             <ArrowDownUp size={15} aria-hidden="true" />
             <span className="sr-only">Switch workspace</span>
-            <select value={activeWorkspaceId ?? ""} onChange={(event) => onSwitchWorkspace(event.target.value || null)}>
+            <select
+              value={activeWorkspaceId ?? ""}
+              disabled={workspaceSwitchPending}
+              onChange={(event) => onSwitchWorkspace(event.target.value || null)}
+            >
               <option value="">All workspaces</option>
               {workspaces.map((workspace) => <option key={workspace._id} value={workspace._id}>{workspace.name}</option>)}
             </select>
