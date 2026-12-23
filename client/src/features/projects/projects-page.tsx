@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/feedback";
 import { Input } from "@/components/ui/input";
-import type { Project, ProjectFilters, ProjectInput, ProjectPriority, ProjectStatus, ProjectUpdateInput, WorkspaceRole } from "@/lib/contracts";
+import type { Project, ProjectFilters, ProjectCreateInput, ProjectPriority, ProjectStatus, WorkspaceRole } from "@/lib/contracts";
 import { ProjectCard } from "./project-card";
 import { ProjectForm } from "./project-form";
 
@@ -20,8 +20,8 @@ type ProjectsPageProps = {
   onFiltersChange: (filters: ProjectFilters) => void;
   onRetry: () => void;
   onGet: (projectId: string) => Promise<Project>;
-  onCreate: (input: ProjectInput) => Promise<Project>;
-  onUpdate: (projectId: string, input: ProjectUpdateInput) => Promise<Project>;
+  onCreate: (input: ProjectCreateInput) => Promise<Project>;
+  onUpdate: (projectId: string, input: ProjectCreateInput) => Promise<Project>;
   onArchive: (projectId: string, archived: boolean) => Promise<Project>;
   onDelete: (projectId: string) => Promise<void>;
 };
@@ -99,10 +99,10 @@ export function ProjectsPage({
     setActionError("");
     try {
       if (confirmAction === "delete") {
-        await onDelete(selectedProject.id);
+        await onDelete(selectedProject._id);
         setSelectedProject(null);
       } else {
-        setSelectedProject(await onArchive(selectedProject.id, confirmAction === "archive"));
+        setSelectedProject(await onArchive(selectedProject._id, confirmAction === "archive"));
       }
       setConfirmAction(null);
     } catch (requestError) {
@@ -159,7 +159,7 @@ export function ProjectsPage({
         {actionError ? <div className="feature-inline-error"><ErrorState>{actionError}</ErrorState></div> : null}
 
         <Dialog open={editing} onOpenChange={setEditing} title="Edit project" description="Update project details and dates.">
-          <ProjectForm project={project} onCancel={() => setEditing(false)} onSubmit={async (input) => { setSelectedProject(await onUpdate(project.id, input)); setEditing(false); }} />
+          <ProjectForm project={project} onCancel={() => setEditing(false)} onSubmit={async (input) => { setSelectedProject(await onUpdate(project._id, input)); setEditing(false); }} />
         </Dialog>
         <Dialog
           open={confirmAction !== null}
@@ -213,7 +213,7 @@ export function ProjectsPage({
         </label>
         <label><span className="sr-only">Filter by status</span><select className="feature-select" value={filterValues.status ?? ""} onChange={(event) => updateFilter("status", event.target.value as ProjectStatus | "")}><option value="">All statuses</option>{(["planning", "in_progress", "completed", "on_hold"] as const).map((value) => <option key={value} value={value}>{value.replaceAll("_", " ")}</option>)}</select></label>
         <label><span className="sr-only">Filter by priority</span><select className="feature-select" value={filterValues.priority ?? ""} onChange={(event) => updateFilter("priority", event.target.value as ProjectPriority | "")}><option value="">All priorities</option>{(["low", "medium", "high"] as const).map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
-        <label><span className="sr-only">Project archive visibility</span><select className="feature-select" value={filterValues.archived} onChange={(event) => updateFilter("archived", event.target.value as ProjectFilters["archived"])}><option value="false">Active projects</option><option value="all">All projects</option><option value="true">Archived projects</option></select></label>
+        <label><span className="sr-only">Project archive visibility</span><select className="feature-select" value={filterValues.archived} onChange={(event) => updateFilter("archived", event.target.value as ProjectFilters["archived"])}><option value="false">Active projects</option><option value="true">Archived projects</option></select></label>
       </div>
 
       {projects.length === 0 ? (
@@ -229,7 +229,7 @@ export function ProjectsPage({
         />
       ) : (
         <div className="project-list" aria-label="Projects">
-          {projects.map((project) => <ProjectCard key={project.id} project={project} onOpen={(id) => void openProject(id)} />)}
+          {projects.map((project) => <ProjectCard key={project._id} project={project} onOpen={(id) => void openProject(id)} />)}
         </div>
       )}
 

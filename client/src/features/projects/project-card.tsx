@@ -25,7 +25,7 @@ export function ProjectCard({ project, onOpen }: ProjectCardProps) {
             : "No dates set"}</span>
         </div>
       </div>
-      <Button variant="ghost" size="small" onClick={() => onOpen(project.id)}>Open <ArrowUpRight size={15} /></Button>
+      <Button variant="ghost" size="small" onClick={() => onOpen(project._id)}>Open <ArrowUpRight size={15} /></Button>
     </article>
   );
 }

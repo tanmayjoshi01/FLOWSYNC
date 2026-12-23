@@ -5,11 +5,11 @@ import { ErrorState } from "@/components/ui/feedback";
 import { FormField } from "@/components/ui/form-field";
 import { Input, Textarea } from "@/components/ui/input";
 import { ApiError } from "@/lib/api-client";
-import type { Project, ProjectInput, ProjectPriority, ProjectStatus } from "@/lib/contracts";
+import type { Project, ProjectCreateInput, ProjectPriority, ProjectStatus } from "@/lib/contracts";
 
 type ProjectFormProps = {
   project?: Project;
-  onSubmit: (input: ProjectInput) => Promise<void>;
+  onSubmit: (input: ProjectCreateInput) => Promise<void>;
   onCancel: () => void;
 };
 
@@ -38,8 +38,8 @@ export function ProjectForm({ project, onSubmit, onCancel }: ProjectFormProps) {
     event.preventDefault();
     const errors: Record<string, string> = {};
     const normalizedName = name.trim();
-    if (normalizedName.length < 2 || normalizedName.length > 100) errors.name = "Name must be between 2 and 100 characters.";
-    if (description.trim().length > 1000) errors.description = "Description must be 1,000 characters or fewer.";
+    if (normalizedName.length < 2 || normalizedName.length > 120) errors.name = "Name must be between 2 and 120 characters.";
+    if (description.trim().length > 2000) errors.description = "Description must be 2,000 characters or fewer.";
     if (startDate && !isDateOnly(startDate)) errors.startDate = "Enter a valid start date.";
     if (endDate && !isDateOnly(endDate)) errors.endDate = "Enter a valid end date.";
     if (startDate && endDate && startDate > endDate) errors.endDate = "End date cannot be before the start date.";
@@ -69,10 +69,10 @@ export function ProjectForm({ project, onSubmit, onCancel }: ProjectFormProps) {
     <form className="feature-form project-form" onSubmit={handleSubmit} noValidate>
       {submitError ? <ErrorState>{submitError}</ErrorState> : null}
       <FormField id="project-name" label="Project name" error={fieldErrors.name}>
-        <Input id="project-name" autoFocus maxLength={100} value={name} onChange={(event) => setName(event.target.value)} aria-invalid={Boolean(fieldErrors.name)} />
+        <Input id="project-name" autoFocus maxLength={120} value={name} onChange={(event) => setName(event.target.value)} aria-invalid={Boolean(fieldErrors.name)} />
       </FormField>
-      <FormField id="project-description" label="Description" hint={`${description.length}/1000 characters`} error={fieldErrors.description}>
-        <Textarea id="project-description" rows={3} maxLength={1000} value={description} onChange={(event) => setDescription(event.target.value)} aria-invalid={Boolean(fieldErrors.description)} />
+      <FormField id="project-description" label="Description" hint={`${description.length}/2000 characters`} error={fieldErrors.description}>
+        <Textarea id="project-description" rows={3} maxLength={2000} value={description} onChange={(event) => setDescription(event.target.value)} aria-invalid={Boolean(fieldErrors.description)} />
       </FormField>
       <div className="project-form-grid">
         <FormField id="project-priority" label="Priority">

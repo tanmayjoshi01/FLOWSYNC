@@ -69,9 +69,9 @@ export function TeamPage({
   async function confirmRemove() {
     if (!removing) return;
     setActionError("");
-    setPendingMemberId(removing.id);
+    setPendingMemberId(removing.memberId);
     try {
-      await onRemove(removing.id);
+      await onRemove(removing.memberId);
       setRemoving(null);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "The member could not be removed.");
@@ -125,7 +125,7 @@ export function TeamPage({
             );
             const memberRoles = mayManage ? roles : [];
             return (
-              <article className="team-row" key={member.id}>
+              <article className="team-row" key={member.memberId}>
                 <span className="team-avatar" aria-hidden="true">
                   {member.user.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase() || <UsersRound size={17} />}
                 </span>
@@ -137,13 +137,13 @@ export function TeamPage({
                 <span className={`role-badge role-${member.role}`}><Shield size={12} />{member.role}</span>
                 {mayManage ? (
                   <div className="team-actions">
-                    <label className="sr-only" htmlFor={`member-role-${member.id}`}>Change role for {member.user.name}</label>
+                    <label className="sr-only" htmlFor={`member-role-${member.memberId}`}>Change role for {member.user.name}</label>
                     <select
-                      id={`member-role-${member.id}`}
+                      id={`member-role-${member.memberId}`}
                       className="feature-select role-select"
                       value={member.role}
-                      disabled={pendingMemberId === member.id}
-                      onChange={(event) => void changeRole(member.id, event.target.value as AssignableRole)}
+                      disabled={pendingMemberId === member.memberId}
+                      onChange={(event) => void changeRole(member.memberId, event.target.value as AssignableRole)}
                     >
                       {memberRoles.map((item) => <option key={item} value={item}>{item}</option>)}
                     </select>
@@ -151,7 +151,7 @@ export function TeamPage({
                       className="remove-member-button"
                       variant="ghost"
                       size="small"
-                      disabled={pendingMemberId === member.id}
+                      disabled={pendingMemberId === member.memberId}
                       aria-label={`Remove ${member.user.name}`}
                       onClick={() => setRemoving(member)}
                     >
@@ -180,7 +180,7 @@ export function TeamPage({
             <div className="dialog-actions">
               <Button type="button" variant="secondary" disabled={pendingMemberId !== null} onClick={() => setRemoving(null)}>Cancel</Button>
               <Button type="button" variant="danger" disabled={pendingMemberId !== null} onClick={() => void confirmRemove()}>
-                {pendingMemberId === removing.id ? "Removing" : "Remove member"}
+                {pendingMemberId === removing.memberId ? "Removing" : "Remove member"}
               </Button>
             </div>
           </div>

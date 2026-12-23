@@ -3,8 +3,9 @@ import type {
   LoginInput,
   Project,
   ProjectFilters,
-  ProjectInput,
+  ProjectCreateInput,
   ProjectUpdateInput,
+  ProjectDeleteResult,
   PublicUser,
   RegisterInput,
   Workspace,
@@ -174,44 +175,67 @@ export const teamApi = {
   },
 };
 
+function normalizeDateOnly(value: unknown): string | null {
+  if (typeof value !== "string" || !value) return null;
+  const datePart = value.slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(datePart) ? datePart : null;
+}
+
+function normalizeProject(value: unknown): Project {
+  if (!isRecord(value)) throw new ApiError("The server returned an invalid project.", 0, "INVALID_RESPONSE");
+  return {
+    _id: String(value._id ?? ""),
+    workspaceId: String(value.workspaceId ?? ""),
+    name: String(value.name ?? ""),
+    description: typeof value.description === "string" ? value.description : null,
+    priority: value.priority as Project["priority"],
+    status: value.status as Project["status"],
+    startDate: normalizeDateOnly(value.startDate),
+    endDate: normalizeDateOnly(value.endDate),
+    createdBy: String(value.createdBy ?? ""),
+    ownerId: String(value.ownerId ?? ""),
+    isArchived: Boolean(value.isArchived),
+    createdAt: String(value.createdAt ?? ""),
+    updatedAt: String(value.updatedAt ?? ""),
+  } as Project;
+}
+
 export const projectApi = {
   list(workspaceId: string, filters: ProjectFilters) {
     const query = new URLSearchParams();
     const search = filters.search?.trim();
-    if (search) query.set("search", search);
+    if (search) query.set("q", search);
     if (filters.status) query.set("status", filters.status);
     if (filters.priority) query.set("priority", filters.priority);
     query.set("archived", filters.archived);
     const suffix = query.size ? `?${query.toString()}` : "";
-    return request<{ projects: Project[] }>(
-      `/workspaces/${encodeURIComponent(workspaceId)}/projects${suffix}`,
-    );
+    return request<{ projects: unknown[] }>(`/workspaces/${encodeURIComponent(workspaceId)}/projects${suffix}`)
+      .then((response) => ({ projects: response.projects.map(normalizeProject) }));
   },
   get(workspaceId: string, projectId: string) {
-    return request<{ project: Project }>(
-      `/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}`,
-    );
+    return request<{ project: unknown }>(`/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}`)
+      .then((response) => ({ project: normalizeProject(response.project) }));
   },
-  create(workspaceId: string, input: ProjectInput) {
-    return request<{ project: Project }>(`/workspaces/${encodeURIComponent(workspaceId)}/projects`, {
+  create(workspaceId: string, input: ProjectCreateInput) {
+    return request<{ project: unknown }>(`/workspaces/${encodeURIComponent(workspaceId)}/projects`, {
       method: "POST",
       body: jsonBody(input),
-    });
+    }).then((response) => ({ project: normalizeProject(response.project) }));
   },
   update(workspaceId: string, projectId: string, input: ProjectUpdateInput) {
-    return request<{ project: Project }>(
+    return request<{ project: unknown }>(
       `/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}`,
       { method: "PATCH", body: jsonBody(input) },
-    );
+    ).then((response) => ({ project: normalizeProject(response.project) }));
   },
   setArchived(workspaceId: string, projectId: string, isArchived: boolean) {
-    return request<{ project: Project }>(
+    return request<{ project: unknown }>(
       `/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/archive`,
       { method: "PATCH", body: jsonBody({ isArchived }) },
-    );
+    ).then((response) => ({ project: normalizeProject(response.project) }));
   },
   remove(workspaceId: string, projectId: string) {
-    return request<null>(
+    return request<ProjectDeleteResult>(
       `/workspaces/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}`,
       { method: "DELETE" },
     );

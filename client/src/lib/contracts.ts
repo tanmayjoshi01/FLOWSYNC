@@ -51,13 +51,15 @@ export type WorkspaceRole = Workspace["membershipRole"];
 export type WorkspaceRecord = Omit<Workspace, "membershipRole">;
 
 export type WorkspaceMember = {
-  id: string;
-  workspaceId: string;
+  memberId: string;
   user: {
     id: string;
     name: string;
     email: string;
     avatarUrl: string | null;
+    isActive: boolean;
+    createdAt: string;
+    updatedAt: string;
   };
   role: WorkspaceRole;
   joinedAt: string;
@@ -80,10 +82,10 @@ export type WorkspaceInput = {
 
 export type ProjectPriority = "low" | "medium" | "high";
 export type ProjectStatus = "planning" | "in_progress" | "completed" | "on_hold";
-export type ProjectArchiveFilter = "false" | "true" | "all";
+export type ProjectArchiveFilter = "false" | "true";
 
 export type Project = {
-  id: string;
+  _id: string;
   workspaceId: string;
   name: string;
   description: string | null;
@@ -92,12 +94,13 @@ export type Project = {
   startDate: string | null;
   endDate: string | null;
   createdBy: string;
+  ownerId: string;
   isArchived: boolean;
   createdAt: string;
   updatedAt: string;
 };
 
-export type ProjectInput = {
+export type ProjectCreateInput = {
   name: string;
   description?: string | null;
   priority?: ProjectPriority;
@@ -106,11 +109,16 @@ export type ProjectInput = {
   endDate?: string | null;
 };
 
-export type ProjectUpdateInput = Partial<ProjectInput>;
+export type ProjectUpdateInput = Partial<ProjectCreateInput>;
 
 export type ProjectFilters = {
   search?: string;
   status?: ProjectStatus | "";
   priority?: ProjectPriority | "";
   archived: ProjectArchiveFilter;
+};
+
+export type ProjectDeleteResult = {
+  projectId: string;
+  deletedAt: string;
 };

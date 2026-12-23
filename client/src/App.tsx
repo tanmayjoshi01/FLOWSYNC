@@ -8,7 +8,7 @@ import type {
   LoginInput,
   Project,
   ProjectFilters,
-  ProjectInput,
+  ProjectCreateInput,
   ProjectUpdateInput,
   PublicUser,
   RegisterInput,
@@ -276,7 +276,7 @@ export default function App() {
       void handleSwitchWorkspace(null);
       return;
     }
-    if (section !== "workspaces" && (!activeWorkspaceId || !workspaceReady)) return;
+    if (!activeWorkspaceId || !workspaceReady) return;
     setWorkspaceError("");
     setSection(section);
   }
@@ -422,7 +422,7 @@ export default function App() {
     }
   }
 
-  async function handleCreateProject(input: ProjectInput) {
+  async function handleCreateProject(input: ProjectCreateInput) {
     return runProjectMutation(async (workspaceId) => (await projectApi.create(workspaceId, input)).project);
   }
 
