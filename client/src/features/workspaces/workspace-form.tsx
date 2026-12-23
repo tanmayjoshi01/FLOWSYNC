@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/feedback";
 import { FormField } from "@/components/ui/form-field";
 import { Input, Textarea } from "@/components/ui/input";
+import { ApiError } from "@/lib/api-client";
 import type { Workspace, WorkspaceInput } from "@/lib/contracts";
 import { slugify } from "@/lib/utils";
 
@@ -37,9 +38,9 @@ export function WorkspaceForm({ workspace, onSubmit, onCancel }: WorkspaceFormPr
     setActionError("");
     setPending(true);
     try {
-      await onSubmit({ name: normalizedName, description: description.trim() || undefined });
+      await onSubmit({ name: normalizedName, description: description.trim() || null });
     } catch (error) {
-      const fieldErrors = (error as Error & { fields?: Record<string, string> }).fields;
+      const fieldErrors = error instanceof ApiError ? error.fields : undefined;
       setNameError(fieldErrors?.name ?? "");
       setActionError(error instanceof Error ? error.message : "Workspace could not be saved.");
     } finally {
@@ -53,7 +54,7 @@ export function WorkspaceForm({ workspace, onSubmit, onCancel }: WorkspaceFormPr
       <FormField id="workspace-name" label="Workspace name" error={nameError}>
         <Input id="workspace-name" autoFocus maxLength={100} placeholder="e.g. Product team" value={name} onChange={(event) => { setName(event.target.value); setNameError(""); setActionError(""); }} aria-invalid={Boolean(nameError)} aria-describedby={nameError ? "workspace-name-error" : undefined} />
       </FormField>
-      <div className="slug-preview"><span>flowsync.app/</span>{slugify(name) || "your-workspace"}</div>
+      <div className="slug-preview"><span>flowsync.app/</span>{workspace?.slug ?? (slugify(name) || "your-workspace")}</div>
       <FormField id="workspace-description" label="Description" hint={`${description.length}/500 characters`}>
         <Textarea id="workspace-description" maxLength={500} rows={3} placeholder="What is this workspace for?" value={description} onChange={(event) => setDescription(event.target.value)} />
       </FormField>

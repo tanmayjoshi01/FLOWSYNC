@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/feedback";
 import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
+import { ApiError } from "@/lib/api-client";
 import type { RegisterInput } from "@/lib/contracts";
 
 type RegisterFormProps = {
@@ -44,8 +45,7 @@ export function RegisterForm({ onSubmit, onLogin }: RegisterFormProps) {
     try {
       await onSubmit({ name, email, password: values.password });
     } catch (error) {
-      const fieldErrors = (error as Error & { fields?: Record<string, string> }).fields;
-      if (fieldErrors) setErrors(fieldErrors);
+      if (error instanceof ApiError && error.fields) setErrors(error.fields);
       setSubmitError(error instanceof Error ? error.message : "Unable to create your account.");
     } finally {
       setPending(false);
@@ -56,7 +56,7 @@ export function RegisterForm({ onSubmit, onLogin }: RegisterFormProps) {
     <form className="auth-form" onSubmit={handleSubmit} noValidate>
       {submitError ? <ErrorState>{submitError}</ErrorState> : null}
       <FormField id="register-name" label="Full name" error={errors.name}>
-        <Input id="register-name" autoComplete="name" placeholder="Taylor Morgan" value={values.name} onChange={(event) => update("name", event.target.value)} aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? "register-name-error" : undefined} />
+        <Input id="register-name" autoComplete="name" placeholder="Your name" value={values.name} onChange={(event) => update("name", event.target.value)} aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? "register-name-error" : undefined} />
       </FormField>
       <FormField id="register-email" label="Email address" error={errors.email}>
         <Input id="register-email" type="email" autoComplete="email" placeholder="you@company.com" value={values.email} onChange={(event) => update("email", event.target.value)} aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? "register-email-error" : undefined} />
