@@ -1,16 +1,18 @@
 import { ArrowUpRight, Check, Workflow } from "lucide-react";
+import { ErrorState } from "@/components/ui/feedback";
 import type { LoginInput, RegisterInput } from "@/lib/contracts";
 import { LoginForm } from "./login-form";
 import { RegisterForm } from "./register-form";
 
 type AuthPageProps = {
   mode: "login" | "register";
+  notice: string;
   onModeChange: (mode: "login" | "register") => void;
   onLogin: (input: LoginInput) => Promise<void>;
   onRegister: (input: RegisterInput) => Promise<void>;
 };
 
-export function AuthPage({ mode, onModeChange, onLogin, onRegister }: AuthPageProps) {
+export function AuthPage({ mode, notice, onModeChange, onLogin, onRegister }: AuthPageProps) {
   return (
     <main className="auth-page">
       <section className="auth-story">
@@ -41,6 +43,7 @@ export function AuthPage({ mode, onModeChange, onLogin, onRegister }: AuthPagePr
             <h2>{mode === "login" ? "Sign in to your account" : "Create your account"}</h2>
             <p>{mode === "login" ? "Pick up where your team left off." : "A few details, then you’re on your way."}</p>
           </div>
+          {notice ? <ErrorState>{notice}</ErrorState> : null}
           {mode === "login"
             ? <LoginForm onSubmit={onLogin} onRegister={() => onModeChange("register")} />
             : <RegisterForm onSubmit={onRegister} onLogin={() => onModeChange("login")} />}

@@ -1,17 +1,32 @@
 import { ArrowDownUp, LogOut, PanelLeftClose, Workflow } from "lucide-react";
-import type { ReactNode } from "react";
-import type { Workspace } from "@/lib/contracts";
+import { useState, type ReactNode } from "react";
+import type { PublicUser, Workspace } from "@/lib/contracts";
 
 type AppShellProps = {
   children: ReactNode;
+  user: PublicUser;
   workspaces: Workspace[];
   activeWorkspaceId: string | null;
   onSwitchWorkspace: (id: string | null) => void;
-  onLogout: () => void;
+  onLogout: () => Promise<void>;
 };
 
-export function AppShell({ children, workspaces, activeWorkspaceId, onSwitchWorkspace, onLogout }: AppShellProps) {
+function initials(name: string) {
+  return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase() || "U";
+}
+
+export function AppShell({ children, user, workspaces, activeWorkspaceId, onSwitchWorkspace, onLogout }: AppShellProps) {
   const activeWorkspace = workspaces.find((workspace) => workspace._id === activeWorkspaceId);
+  const [logoutPending, setLogoutPending] = useState(false);
+
+  async function handleLogout() {
+    setLogoutPending(true);
+    try {
+      await onLogout();
+    } finally {
+      setLogoutPending(false);
+    }
+  }
 
   return (
     <div className="app-shell">
@@ -30,9 +45,9 @@ export function AppShell({ children, workspaces, activeWorkspaceId, onSwitchWork
 
         <div className="sidebar-bottom">
           <div className="sidebar-profile">
-            <span className="avatar avatar-small">SP</span>
-            <span className="profile-copy"><strong>Shravanee Pawar</strong><small>Workspace owner</small></span>
-            <button className="icon-button logout-button" type="button" aria-label="Sign out" title="Sign out" onClick={onLogout}>
+            <span className="avatar avatar-small">{initials(user.name)}</span>
+            <span className="profile-copy"><strong>{user.name}</strong><small>{activeWorkspace ? `${activeWorkspace.membershipRole} · ${activeWorkspace.name}` : user.email}</small></span>
+            <button className="icon-button logout-button" type="button" aria-label="Sign out" title="Sign out" disabled={logoutPending} onClick={() => void handleLogout()}>
               <LogOut size={17} />
             </button>
           </div>

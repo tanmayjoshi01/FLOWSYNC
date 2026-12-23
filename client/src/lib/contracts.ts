@@ -47,9 +47,20 @@ export type Workspace = {
   membershipRole: "owner" | "admin" | "member" | "viewer";
 };
 
-export type WorkspaceInput = {
-  name: string;
-  description?: string;
+export type WorkspaceRole = Workspace["membershipRole"];
+export type WorkspaceRecord = Omit<Workspace, "membershipRole">;
+
+export type WorkspaceCreateResult = {
+  workspace: WorkspaceRecord;
+  membership: { role: WorkspaceRole };
 };
 
-export type WorkspaceListResponse = ApiSuccess<{ workspaces: Workspace[] }>;
+export type WorkspaceDetailResult = {
+  workspace: WorkspaceRecord;
+  membershipRole: WorkspaceRole;
+};
+
+export type WorkspaceInput = {
+  name: string;
+  description?: string | null;
+};
