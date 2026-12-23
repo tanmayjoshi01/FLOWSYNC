@@ -82,26 +82,25 @@ export const createWorkspace = asyncHandler(async (req, res) => {
   }
 
   let workspace;
-
+  const session = await mongoose.startSession();
   try {
-    workspace = await Workspace.create({
-      name: input.name,
-      slug,
-      description: input.description ?? null,
-      ownerId: req.user._id,
-    });
+    await session.withTransaction(async () => {
+      [workspace] = await Workspace.create([{
+        name: input.name,
+        slug,
+        description: input.description ?? null,
+        ownerId: req.user._id,
+      }], { session });
 
-    await WorkspaceMember.create({
-      workspaceId: workspace._id,
-      userId: req.user._id,
-      role: "owner",
-      invitedBy: req.user._id,
+      await WorkspaceMember.create([{
+        workspaceId: workspace._id,
+        userId: req.user._id,
+        role: "owner",
+        invitedBy: req.user._id,
+      }], { session });
     });
-  } catch (error) {
-    if (workspace?._id) {
-      await Workspace.deleteOne({ _id: workspace._id });
-    }
-    throw error;
+  } finally {
+    await session.endSession();
   }
 
   res.status(201).json({
